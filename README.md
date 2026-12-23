@@ -11,7 +11,7 @@ Built and tested on macOS with VoiceOver, and used on Windows with NVDA.
 Nothing in it is macOS-specific: paths come from REAPER itself rather than
 being hardcoded, and the path handling is tested against both separators.
 
-There are 28 scripts. The quickest way in is ReaPack: in REAPER, go to
+There are 32 scripts. The quickest way in is ReaPack: in REAPER, go to
 Extensions, ReaPack, Import repositories, and paste
 `https://github.com/Matthew2244/accessible-reascripts/raw/main/index.xml`.
 More under [Installing](#installing).
@@ -204,6 +204,22 @@ because they are not in a render.
 
 This script only reads. It changes nothing.
 
+### Speak how loud each track is
+
+A mix check you can hear without looking at a meter. Select some tracks and
+you get a list of how loud each one is, loudest first, measured through its
+effects and its fader. Select nothing and it measures the whole mix.
+
+Loudness is in LUFS, which is close to how loud something seems to your ears.
+The other number is the peak. If the whole mix peaks above 0 dB, it tells you
+it will distort when you bounce it.
+
+Make a time selection first and it measures only that part, so you can
+compare a verse with a chorus. REAPER runs through the song silently once per
+track to measure it, so a long project takes a while.
+
+This script only reads. It changes nothing.
+
 ### Rename selected tracks
 
 Rename every selected track from one dialog, instead of confirming a separate
@@ -243,6 +259,52 @@ put the reverb on the bus it made.
 The tracks' own routing to the master is untouched; this adds sends, it does
 not move anything. The new bus ends up as the only selected track, so the
 next thing you do, adding the reverb, lands on it. One undo step.
+
+### Add room, plate and slap echo
+
+Puts dry tracks in a space, using only plug-ins that come with REAPER. Select
+the tracks, say how loud each send should be in dB, and leave one blank to
+skip it.
+
+- **Mix Room** is a short reverb. A little of it makes parts sound like they
+  were played in the same place.
+- **Mix Plate** is longer. It's the one people notice as reverb.
+- **Mix Slap** is one quick echo, timed to the song's tempo where the cursor
+  is. It makes a dry guitar or voice sound bigger without washing it out.
+
+Around -18 is a good place to start for the room. The lows and highs are
+trimmed on all three, so they stay out of the way of the bass and cymbals.
+Run it again on other tracks and it uses the same three. One undo step.
+
+### Add a one beat drop
+
+The band stops for a beat, then everything comes back in. Select the tracks
+that should stop, put the edit cursor where the silence starts, and say how
+many beats.
+
+Leave a singer or a pickup unselected and it's heard alone through the gap.
+Reverb on other tracks rings over it, too.
+
+It adds a volume plug-in called One beat drop at the end of each track and
+automates that, so your faders and volume automation stay as they were. Run
+it somewhere else in the song and the new drop goes on the same plug-in.
+Delete the plug-in and the drops are gone. One undo step.
+
+### Render a practice mix for each part
+
+Rehearsal tracks for a choir or a band. Select the tracks that hold the parts,
+one track per part, and you get a WAV for each one with that part up front,
+the other parts quieter, and the band underneath. The last file has all the
+parts together.
+
+You choose how far down the band and the other parts go. 6 dB and 10 dB are
+filled in to start with. The files go in a folder beside your project, named
+after your tracks, so name the tracks first. They all start at the same place
+and come out about equally loud, with a limiter so they don't distort.
+
+With a time selection, it renders only that part of the song. It asks before
+replacing files, puts your levels back when it finishes, and checks that
+every file was made before it says so.
 
 ### Speak selected items
 

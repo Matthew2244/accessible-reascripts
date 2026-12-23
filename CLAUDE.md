@@ -70,6 +70,12 @@ Facts measured in REAPER 7.82 that are easy to get wrong:
   take's own time, so at playback rate 2 they are doubled.
   `a11y.envelope_time` converts. `GetTrackSendName` counts hardware outputs
   before sends; use `P_DESTTRACK` instead.
+- `JS: utility/volume` loads at plus 6 dB, not 0. Set parameter 0 yourself
+  straight after adding it.
+- `GetSetProjectInfo_String(0, 'RENDER_STATS', '42438', false)` runs that dry
+  run loudness action and returns its numbers without opening a window.
+- `Main_SaveProjectEx` with options 0 does not give a new project its file
+  name; use 8, or `EnumProjects` keeps returning an empty path.
 - `D_FADEINLEN_AUTO` reads 0 on an ordinary item, meaning no automatic fade,
   and 0 is also how you clear one. Not -1.
 - A pan envelope stores left as positive: +1 renders on the left only, and
