@@ -290,6 +290,18 @@ automates that, so your faders and volume automation stay as they were. Run
 it somewhere else in the song and the new drop goes on the same plug-in.
 Delete the plug-in and the drops are gone. One undo step.
 
+### Play a section through a car radio
+
+The song starts small, like it's coming out of a car radio, then opens up to
+full sound. Select the tracks, make a time selection over the part you want
+on the radio, and say how many beats the opening up should take. It finishes
+at the end of the time selection. Zero switches straight over.
+
+It uses ReaEQ, which comes with REAPER, and leaves your own effects, faders
+and automation alone. Outside the time selection the tracks sound exactly as
+they did. Run it on another section and it uses the same plug-in, called Car
+radio. Delete that and the effect is gone. One undo step.
+
 ### Render a practice mix for each part
 
 Rehearsal tracks for a choir or a band. Select the tracks that hold the parts,
@@ -318,6 +330,21 @@ are one sound and you want to audit the whole stack by ear without arrowing
 through it item by item.
 
 This script only reads. It changes nothing.
+
+### Make a backwards swell into the cursor
+
+Takes a chord, a word or a cymbal from your own song and turns it into a
+backwards swell that ends right on the beat. It comes from the song, so it's
+already in key.
+
+Select one audio item and put the edit cursor where the swell should end. To
+use a certain part of the item, make a time selection over it; otherwise you
+get its first half second. Then say how many seconds long the swell should
+be.
+
+The swell is a new audio file on a track called Backwards swells, peaking at
+-6 dB. The item you picked isn't changed. MIDI has no audio to turn around,
+so render or freeze it first. One undo step.
 
 ### Set fades on selected items
 
