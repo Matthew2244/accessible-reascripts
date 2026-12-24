@@ -11,7 +11,7 @@ Built and tested on macOS with VoiceOver, and used on Windows with NVDA.
 Nothing in it is macOS-specific: paths come from REAPER itself rather than
 being hardcoded, and the path handling is tested against both separators.
 
-There are 32 scripts. The quickest way in is ReaPack: in REAPER, go to
+There are 35 scripts. The quickest way in is ReaPack: in REAPER, go to
 Extensions, ReaPack, Import repositories, and paste
 `https://github.com/Matthew2244/accessible-reascripts/raw/main/index.xml`.
 More under [Installing](#installing).
@@ -547,6 +547,19 @@ interpolates the new ramp all the way back to the point it adds automatically
 at the start of the project, so the value drifts across everything before the
 span you chose. Pinning keeps each ramp local, which means you can run this
 over one span after another to build up a shape.
+
+### Turn tracks up or down for a section
+
+Bring the piano up a little while the singer is singing, or pull the pads
+down in the bridge. Select the tracks, make a time selection over the part
+you want to change, then type how many dB, like 2 or -3, and how many seconds
+it should take to get there. The change fades in just before the time
+selection and fades out just after it.
+
+It uses the track's trim volume envelope, which REAPER adds on top of the
+fader and the volume envelope, so your faders and any volume automation stay
+as they were. Run it again on the same section and the change adds up. Type
+the opposite number to take it back. One undo step.
 
 ### Morph between two presets
 
