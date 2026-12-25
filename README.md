@@ -11,7 +11,7 @@ Built and tested on macOS with VoiceOver, and used on Windows with NVDA.
 Nothing in it is macOS-specific: paths come from REAPER itself rather than
 being hardcoded, and the path handling is tested against both separators.
 
-There are 35 scripts. The quickest way in is ReaPack: in REAPER, go to
+There are 37 scripts. The quickest way in is ReaPack: in REAPER, go to
 Extensions, ReaPack, Import repositories, and paste
 `https://github.com/Matthew2244/accessible-reascripts/raw/main/index.xml`.
 More under [Installing](#installing).
@@ -345,6 +345,37 @@ be.
 The swell is a new audio file on a track called Backwards swells, peaking at
 -6 dB. The item you picked isn't changed. MIDI has no audio to turn around,
 so render or freeze it first. One undo step.
+
+### Loosen the timing of a MIDI part
+
+Takes MIDI that is locked to the grid and makes it feel played. Select the
+MIDI items, then say two things: how loose, in milliseconds, and how far to
+lean. A lean above 0 sits the part behind the beat, a lean below 0 pushes it
+ahead. Around 4 is a tight player and around 10 is a relaxed one.
+
+Run it once for each player with different numbers, so the drums, bass and
+keys don't all move together.
+
+Notes in a chord stay together and land a few milliseconds apart, the way
+fingers do. Where one note ran into the next it still does, so slides and
+legato in bass, horn and string plugins keep working. Velocities aren't
+changed, because many plugins use them to choose a slide or a mute. Pedal and
+other controllers stay where they are. One undo step.
+
+### Check a MIDI part against an instrument range
+
+Tells you whether a real player could play the part. Select the MIDI items,
+type an instrument such as `tenor sax` or `viola`, and hear how many notes
+are too high or too low, and what and where the first few are, by bar and
+beat. Leave the box empty to hear the instruments it knows: brass, saxes,
+woodwinds, strings, guitars and voices.
+
+The ranges are the pitches you hear, not the transposed ones on a horn
+player's page, and middle C is C 4. Some instrument plugins sound an octave
+away from the note you send them, so if the numbers look an octave off from
+what you hear, that is why.
+
+This script only reads. It changes nothing.
 
 ### Set fades on selected items
 
