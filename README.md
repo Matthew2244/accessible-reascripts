@@ -11,7 +11,7 @@ Built and tested on macOS with VoiceOver, and used on Windows with NVDA.
 Nothing in it is macOS-specific: paths come from REAPER itself rather than
 being hardcoded, and the path handling is tested against both separators.
 
-There are 37 scripts. The quickest way in is ReaPack: in REAPER, go to
+There are 42 scripts. The quickest way in is ReaPack: in REAPER, go to
 Extensions, ReaPack, Import repositories, and paste
 `https://github.com/Matthew2244/accessible-reascripts/raw/main/index.xml`.
 More under [Installing](#installing).
@@ -204,6 +204,22 @@ because they are not in a render.
 
 This script only reads. It changes nothing.
 
+### Check a session before you send it
+
+Goes through the open project for the things that go wrong when somebody
+else opens it: missing audio files, missing or offline plug-ins, bypassed
+instruments, MIDI with nothing to play it, and tracks left muted or soloed.
+
+It can also listen for tracks that have something on them but make no sound.
+REAPER plays through the song silently to do that, so a long project takes a
+while, and it asks first.
+
+The report opens in a box you can read at your own speed. It says which track
+each problem is on. A plug-in that opens fine but has lost its own samples can
+still get past everything except the listening check.
+
+This script only reads. It changes nothing.
+
 ### Speak how loud each track is
 
 A mix check you can hear without looking at a meter. Select some tracks and
@@ -301,6 +317,30 @@ It uses ReaEQ, which comes with REAPER, and leaves your own effects, faders
 and automation alone. Outside the time selection the tracks sound exactly as
 they did. Run it on another section and it uses the same plug-in, called Car
 radio. Delete that and the effect is gone. One undo step.
+
+### Put a sound behind a door
+
+The band heard from the hallway, or the party before somebody walks in.
+Select the tracks and make a time selection over the part that is behind the
+door. The door opens at the end of it, and you say how many seconds it takes.
+Half a second is an ordinary door.
+
+With the door shut the highs are gone and it is much quieter. It uses ReaEQ,
+which comes with REAPER, and leaves your own effects, faders and automation
+alone. Run it on another section and it uses the same plug-in, called Behind a
+door. Delete that and the effect is gone. One undo step.
+
+### Put a sound across a big empty room
+
+A voice at sound check, or footsteps on an empty stage. Select the tracks and
+pick how far away they are: near, across the room, or all the way at the back.
+With a time selection it only happens there. Without one it covers the whole
+track.
+
+The farther away it is, the less you hear of the sound itself and the more you
+hear of the room. It uses ReaVerbate and ReaEQ, which come with REAPER, in two
+plug-ins called Big empty room and Distance. Run it again on the same section
+to change the distance, or delete both to take it off. One undo step.
 
 ### Render a practice mix for each part
 
@@ -481,6 +521,18 @@ thirty seconds of nothing followed by a door.
 
 This script only reads. It changes nothing.
 
+### Check a finished mix
+
+For a mix you have already bounced, before it goes to anybody. Bring the file
+into a project, select it, and hear how loud it is in LUFS, the highest true
+peak, whether it goes over 0 dB, whether there is dead air at either end,
+whether the ending sounds cut off, and every dead spot in the middle with its
+time. You choose how quiet and how long a gap has to be to count.
+
+It reads the file itself, so track effects and faders are not included.
+
+This script only reads. It changes nothing.
+
 ### Line up WING-LIVE recordings
 
 When a console records to its own card while REAPER records over USB, you
@@ -591,6 +643,16 @@ It uses the track's trim volume envelope, which REAPER adds on top of the
 fader and the volume envelope, so your faders and any volume automation stay
 as they were. Run it again on the same section and the change adds up. Type
 the opposite number to take it back. One undo step.
+
+### Move a sound from side to side
+
+Footsteps crossing a stage, or a car going by. Select the tracks, make a time
+selection over the move, and type where it starts and ends the way you would
+say it: L60, R100, or C for the center. Afterwards it stays where it ended,
+until the next pan change you already had.
+
+It writes on the track's pan envelope. If there was not one, everything before
+the move stays where the pan knob had it. One undo step.
 
 ### Morph between two presets
 
