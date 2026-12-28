@@ -23,7 +23,7 @@
 
 local a11y = {}
 
-a11y.VERSION = '1.3.0'
+a11y.VERSION = '1.4.0'
 
 --------------------------------------------------------------------------
 -- Speech
@@ -1207,6 +1207,210 @@ function a11y.align(opts)
     confidence = a11y.match_confidence(best.score, second),
     candidates = results,
   }
+end
+
+--------------------------------------------------------------------------
+-- Moving levels to suit what is playing
+--------------------------------------------------------------------------
+-- The first three functions are pure, so they are tested in a terminal.
+-- They turn "what is on this track" into a list of { time, dB } moves,
+-- and add_gain puts that list on an envelope.
+
+--- The level somebody is at when they are actually singing or playing:
+--- the middle of everything within 25 dB of the loud parts. nil if silent.
+function a11y.working_level(levels)
+  local loud = {}
+  for i = 1, #levels do
+    if levels[i] > 0.0001 then loud[#loud + 1] = levels[i] end
+  end
+  if #loud == 0 then return nil end
+  table.sort(loud)
+  local gate = loud[math.max(1, math.floor(#loud * 0.95))] * a11y.db_to_gain(-25)
+  local first = 1
+  while loud[first] < gate do first = first + 1 end
+  return a11y.gain_to_db(loud[math.floor((first + #loud) / 2)]), a11y.gain_to_db(gate)
+end
+
+--- Moves that bring quiet words up and loud ones down.
+--
+-- `strength` is how much of the difference to take out, 0 to 1, and
+-- `range` the most it may move either way. Between phrases it holds still
+-- instead of turning up the room.
+function a11y.ride_moves(levels, rate, strength, range)
+  local target, gate = a11y.working_level(levels)
+  if not target then return {} end
+  gate = a11y.db_to_gain(gate)
+  local n, half = #levels, math.max(1, math.floor(rate * 0.2 + 0.5))
+  local sum, count = { [0] = 0 }, { [0] = 0 }
+  for i = 1, n do
+    local on = levels[i] >= gate
+    sum[i] = sum[i - 1] + (on and levels[i] ^ 2 or 0)
+    count[i] = count[i - 1] + (on and 1 or 0)
+  end
+  local wanted, last, first = {}, nil, nil
+  for i = 1, n do
+    local a, b = math.max(0, i - half - 1), math.min(n, i + half)
+    if levels[i] >= gate and count[b] > count[a] then
+      local level = 10 * math.log((sum[b] - sum[a]) / (count[b] - count[a]), 10)
+      last = math.max(-range, math.min(range, (target - level) * strength))
+      first = first or i
+    end
+    wanted[i] = last or 0
+  end
+  for i = 1, (first or 1) - 1 do wanted[i] = wanted[first] end
+  local run = { [0] = 0 }
+  for i = 1, n do run[i] = run[i - 1] + wanted[i] end
+  local moves, kept = {}, nil
+  for i = 1, n do
+    local a, b = math.max(0, i - half - 1), math.min(n, i + half)
+    local db = (run[b] - run[a]) / (b - a)
+    if i == 1 or i == n or math.abs(db - kept) >= 0.4 then
+      -- Hold until just before a change, so a long steady stretch does not
+      -- turn into a slow slide.
+      if kept and i > 2 and moves[#moves][1] < (i - 2) / rate - 0.0001 then
+        moves[#moves + 1] = { (i - 2) / rate, kept }
+      end
+      moves[#moves + 1] = { (i - 1) / rate, db }
+      kept = db
+    end
+  end
+  return moves
+end
+
+--- Moves that sit at `inside` dB during the spans and `outside` dB the
+--- rest of the time, starting each change `lead` seconds before a span and
+--- finishing `tail` seconds after it, over `length` seconds.
+function a11y.span_moves(spans, length, inside, outside, lead, tail)
+  local moves = {}
+  local function add(time, db)
+    time = math.max(0, math.min(length, time))
+    local prev = moves[#moves]
+    if prev and time <= prev[1] then
+      prev[2] = db
+    else
+      moves[#moves + 1] = { time, db }
+    end
+  end
+  add(0, (spans[1] and spans[1].start - lead <= 0) and inside or outside)
+  for i, span in ipairs(spans) do
+    local before, after = spans[i - 1], spans[i + 1]
+    if span.start - lead > 0 and not (before and before.stop + tail >= span.start - lead) then
+      add(span.start - lead, outside)
+      add(span.start, inside)
+    end
+    if span.stop + tail < length and not (after and span.stop + tail >= after.start - lead) then
+      add(span.stop, inside)
+      add(span.stop + tail, outside)
+    end
+  end
+  add(length, moves[#moves][2])
+  return moves
+end
+
+--- Peak levels of everything on a track between two project times, with
+--- item and take volume in, muted items out, and no effects or faders.
+function a11y.track_levels(track, rate, start, finish)
+  local levels = {}
+  local n = math.max(1, math.floor((finish - start) * rate + 0.5))
+  for i = 1, n do levels[i] = 0 end
+  local read = 0
+  for i = 0, reaper.CountTrackMediaItems(track) - 1 do
+    local item = reaper.GetTrackMediaItem(track, i)
+    local take = reaper.GetActiveTake(item)
+    local position = reaper.GetMediaItemInfo_Value(item, 'D_POSITION')
+    local from = math.max(start, position)
+    local to = math.min(finish, position + reaper.GetMediaItemInfo_Value(item, 'D_LENGTH'))
+    if take and to > from and not reaper.TakeIsMIDI(take)
+        and reaper.GetMediaItemInfo_Value(item, 'B_MUTE') == 0 then
+      a11y.build_peaks(reaper.GetMediaItemTake_Source(take))
+      local gain = reaper.GetMediaItemInfo_Value(item, 'D_VOL') *
+                   math.abs(reaper.GetMediaItemTakeInfo_Value(take, 'D_VOL'))
+      local got = a11y.read_levels(take, rate, from, to - from)
+      local offset = math.floor((from - start) * rate + 0.5)
+      if #got > 0 then read = read + 1 end
+      for k = 1, #got do
+        local at = offset + k
+        if at <= n and got[k] * gain > levels[at] then levels[at] = got[k] * gain end
+      end
+    end
+  end
+  return levels, read
+end
+
+--- Make sure a file has peaks to read. One only just brought in does not.
+function a11y.build_peaks(source)
+  if source and reaper.PCM_Source_BuildPeaks(source, 0) ~= 0 then
+    while reaper.PCM_Source_BuildPeaks(source, 1) ~= 0 do end
+    reaper.PCM_Source_BuildPeaks(source, 2)
+  end
+end
+
+--- The track's Trim Volume envelope, made if it is not there yet. Leaves
+--- the track selection as it found it.
+function a11y.trim_envelope(track)
+  local env = reaper.GetTrackEnvelopeByName(track, 'Trim Volume')
+  if not env then
+    local was = {}
+    for i = 0, reaper.CountSelectedTracks(0) - 1 do was[#was + 1] = reaper.GetSelectedTrack(0, i) end
+    reaper.SetOnlyTrackSelected(track)
+    reaper.Main_OnCommand(42020, 0) -- Track: Toggle track trim volume envelope visible
+    reaper.Main_OnCommand(40297, 0) -- unselect all tracks
+    for _, t in ipairs(was) do reaper.SetTrackSelected(t, true) end
+    env = reaper.GetTrackEnvelopeByName(track, 'Trim Volume')
+  end
+  if env then reaper.GetSetEnvelopeInfo_String(env, 'ACTIVE', '1', true) end
+  return env
+end
+
+--- Add a list of { seconds, dB } moves, counted from `start`, on top of
+--- whatever a volume envelope already does there.
+function a11y.add_gain(env, start, moves)
+  if #moves < 2 then return end
+  local mode = reaper.GetEnvelopeScalingMode(env)
+  local first, last = start + moves[1][1], start + moves[#moves][1]
+  local function was(time)
+    local _, value = reaper.Envelope_Evaluate(env, time, 0, 0)
+    return reaper.ScaleFromEnvelopeMode(mode, value)
+  end
+  local before, after = was(math.max(0, first - 0.005)), was(last + 0.005)
+  local points, at = {}, 1
+  for _, move in ipairs(moves) do
+    points[#points + 1] = { start + move[1], was(start + move[1]) * a11y.db_to_gain(move[2]) }
+  end
+  for i = 0, reaper.CountEnvelopePoints(env) - 1 do
+    local _, time, value = reaper.GetEnvelopePoint(env, i)
+    if time > first and time < last then
+      while at < #moves - 1 and start + moves[at + 1][1] < time do at = at + 1 end
+      local a, b = moves[at], moves[at + 1]
+      local db = a[2] + (b[2] - a[2]) * (time - start - a[1]) / math.max(1e-6, b[1] - a[1])
+      points[#points + 1] = { time, reaper.ScaleFromEnvelopeMode(mode, value) * a11y.db_to_gain(db) }
+    end
+  end
+  reaper.DeleteEnvelopePointRange(env, math.max(0, first - 0.005), last + 0.0051)
+  if first > 0.005 then points[#points + 1] = { first - 0.005, before } end
+  points[#points + 1] = { last + 0.005, after }
+  for _, p in ipairs(points) do
+    reaper.InsertEnvelopePoint(env, p[1], reaper.ScaleToEnvelopeMode(mode, p[2]), 0, 0, false, true)
+  end
+  reaper.Envelope_SortPoints(env)
+end
+
+--- The time selection, or the stretch the given tracks have items in.
+-- @return start, finish, whether it came from a time selection
+function a11y.span_of(tracks)
+  local start, finish = reaper.GetSet_LoopTimeRange(false, false, 0, 0, false)
+  if finish - start >= 0.05 then return start, finish, true end
+  start, finish = math.huge, 0
+  for _, track in ipairs(tracks) do
+    for i = 0, reaper.CountTrackMediaItems(track) - 1 do
+      local item = reaper.GetTrackMediaItem(track, i)
+      local position = reaper.GetMediaItemInfo_Value(item, 'D_POSITION')
+      start = math.min(start, position)
+      finish = math.max(finish, position + reaper.GetMediaItemInfo_Value(item, 'D_LENGTH'))
+    end
+  end
+  if finish <= start then return 0, 0, false end
+  return start, finish, false
 end
 
 return a11y

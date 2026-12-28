@@ -1,7 +1,7 @@
 --[[
   @description Check a finished mix (accessible)
   @author Accessible ReaScripts contributors
-  @version 1.0.0
+  @version 1.0.1
   @provides [main] .
   @about
     Checks a mix you have already bounced, before you send it to anybody.
@@ -55,11 +55,7 @@ local function main()
   local position = reaper.GetMediaItemInfo_Value(item, 'D_POSITION')
   local length = reaper.GetMediaItemInfo_Value(item, 'D_LENGTH')
   local source = reaper.GetMediaItemTake_Source(take)
-  -- A file that was only just brought in has no peaks to read yet.
-  if reaper.PCM_Source_BuildPeaks(source, 0) ~= 0 then
-    while reaper.PCM_Source_BuildPeaks(source, 1) ~= 0 do end
-    reaper.PCM_Source_BuildPeaks(source, 2)
-  end
+  a11y.build_peaks(source)
   local levels = a11y.read_levels(take, RATE, position, length)
   if #levels == 0 then
     a11y.abort('Reaper could not read that audio. The file may be missing or still loading.')

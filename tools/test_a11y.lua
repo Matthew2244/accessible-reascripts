@@ -862,6 +862,39 @@ do
         res and tostring(res.offset))
 end
 
+do
+  local voice = {}
+  for i = 1, 400 do voice[i] = (i <= 100 and 0.5) or (i <= 200 and 0.125) or (i <= 300 and 0) or 0.25 end
+  local function at(moves, t)
+    for k = 2, #moves do
+      local a, b = moves[k - 1], moves[k]
+      if t <= b[1] then return a[2] + (b[2] - a[2]) * (t - a[1]) / math.max(1e-9, b[1] - a[1]) end
+    end
+    return moves[#moves][2]
+  end
+  local moves = a11y.ride_moves(voice, 20, 1, 12)
+  check('a loud phrase comes down', math.abs(at(moves, 2.5) + 6) < 0.6, tostring(at(moves, 2.5)))
+  check('a quiet phrase comes up', math.abs(at(moves, 7.5) - 6) < 0.6, tostring(at(moves, 7.5)))
+  check('silence holds the last move', math.abs(at(moves, 12.5) - 6) < 0.6, tostring(at(moves, 12.5)))
+  check('half strength moves half as far', math.abs(at(a11y.ride_moves(voice, 20, 0.5, 12), 2.5) + 3) < 0.5)
+  local worst = 0
+  for _, m in ipairs(a11y.ride_moves(voice, 20, 1, 2)) do worst = math.max(worst, math.abs(m[2])) end
+  check('the range is never passed', worst <= 2.0001, tostring(worst))
+  local sorted = true
+  for k = 2, #moves do sorted = sorted and moves[k][1] > moves[k - 1][1] end
+  check('ride moves are in order', sorted)
+  check('a silent track gets no moves', #a11y.ride_moves({ 0, 0, 0 }, 20, 1, 6) == 0)
+
+  moves = a11y.span_moves({ { start = 2, stop = 4 }, { start = 4.5, stop = 6 } }, 10, -3, 0, 0.3, 0.6)
+  check('level outside a span', at(moves, 1) == 0 and at(moves, 8) == 0)
+  check('level inside a span', at(moves, 2) == -3 and at(moves, 5) == -3)
+  check('spans too close together stay joined', math.abs(at(moves, 4.25) + 3) < 0.001, tostring(at(moves, 4.25)))
+  moves = a11y.span_moves({ { start = 0, stop = 10 } }, 10, 0, -12, 0.1, 0.4)
+  check('a span that fills everything never moves', at(moves, 0) == 0 and at(moves, 10) == 0)
+  moves = a11y.span_moves({}, 10, 0, -12, 0.1, 0.4)
+  check('no spans is outside all the way', at(moves, 5) == -12)
+end
+
 --------------------------------------------------------------------------
 
 print(string.format('%d passed, %d failed  (%d template names)', pass, fail, #names))

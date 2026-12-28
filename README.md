@@ -11,7 +11,7 @@ Built and tested on macOS with VoiceOver, and used on Windows with NVDA.
 Nothing in it is macOS-specific: paths come from REAPER itself rather than
 being hardcoded, and the path handling is tested against both separators.
 
-There are 42 scripts. The quickest way in is ReaPack: in REAPER, go to
+There are 47 scripts. The quickest way in is ReaPack: in REAPER, go to
 Extensions, ReaPack, Import repositories, and paste
 `https://github.com/Matthew2244/accessible-reascripts/raw/main/index.xml`.
 More under [Installing](#installing).
@@ -342,6 +342,30 @@ hear of the room. It uses ReaVerbate and ReaEQ, which come with REAPER, in two
 plug-ins called Big empty room and Distance. Run it again on the same section
 to change the distance, or delete both to take it off. One undo step.
 
+### Throw an echo on one word
+
+Echoes just the end of a line, or the last hit before the bridge, in time with
+the song, while the singer carries on dry. Make a time selection around the
+word, then choose an eighth, a dotted eighth, a quarter or a half note, and how
+loud the first repeat is.
+
+It makes a new track called Echo throw with the track's name after it, using
+ReaDelay, which comes with REAPER. The only thing it adds to your own track is
+the send. Throw another word later and it uses the same echo track, with one
+echo length for all of them. Mute that track to hear the song without the
+throws, or delete it to take them off. One undo step.
+
+### Make tracks equally loud
+
+Measures how loud each selected track really is, effects and all, then sets
+the faders so they match. Good for a starting balance, or for comparing two
+versions of something fairly.
+
+It plays each track through silently first, so a long song takes a while. Then
+it tells you the loudest and the quietest and asks what level to put them all
+at. With a time selection it measures only that part. Tracks that have volume
+automation are left alone, and it says which. One undo step.
+
 ### Render a practice mix for each part
 
 Rehearsal tracks for a choir or a band. Select the tracks that hold the parts,
@@ -653,6 +677,42 @@ until the next pan change you already had.
 
 It writes on the track's pan envelope. If there was not one, everything before
 the move stays where the pan knob had it. One undo step.
+
+### Even out a voice
+
+Rides the level the way an engineer keeps a hand on the singer's fader. Quiet
+words come up, loud ones come down, and between phrases it holds still so the
+room does not get louder. You choose how much of the unevenness to take out
+and the most it may move. 50 percent and 6 dB is gentle.
+
+It listens to the recording itself, before effects and before any earlier
+ride. To try other numbers, undo first, because running it twice adds the two
+rides together. One undo step.
+
+### Dip the music under a voice
+
+Brings the selected tracks down a little whenever somebody is talking or
+singing on another track, and back up when they stop. Select the music, then
+type the name or number of the voice track and how many dB to come down. 3 dB
+makes room without anybody noticing it move.
+
+Short pauses do not bring the music back up. Run it twice and it dips twice as
+far. One undo step.
+
+### Turn mics down when nobody is on them
+
+For a live recording, a panel, or a choir with a mic each. Every selected
+track comes down while nobody is on that mic, so the open mics stop adding up
+to hiss and band spill. It opens just before each phrase and closes slowly
+after it, and nothing is cut.
+
+The second number is how close to the singer's own level something has to be to
+count as them. Lower it if other people in the room keep opening the mic, and
+raise it if quiet words get lost. One undo step.
+
+These three write on the track's trim volume envelope, on top of your faders
+and any volume automation, so you can hear and change every move. With a time
+selection they only do that part.
 
 ### Morph between two presets
 
