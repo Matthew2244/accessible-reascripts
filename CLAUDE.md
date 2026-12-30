@@ -76,6 +76,10 @@ Facts measured in REAPER 7.82 that are easy to get wrong:
   run loudness action and returns its numbers without opening a window.
 - `Main_SaveProjectEx` with options 0 does not give a new project its file
   name; use 8, or `EnumProjects` keeps returning an empty path.
+- `RENDER_SETTINGS` 2, documented as stems only, renders the whole mix. 3
+  renders just the selected track, under the exact file name you gave.
+- A ReaEQ gain envelope runs from 0 to 1 and 0 dB is 0.25, so a point is
+  `0.25 * db_to_gain(dB)`. That is not the parameter's normalized value.
 - `D_FADEINLEN_AUTO` reads 0 on an ordinary item, meaning no automatic fade,
   and 0 is also how you clear one. Not -1.
 - A pan envelope stores left as positive: +1 renders on the left only, and

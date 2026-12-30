@@ -895,6 +895,79 @@ do
   check('no spans is outside all the way', at(moves, 5) == -12)
 end
 
+do
+  local rate = 32000
+  local function tone(freq, gain, seconds)
+    local x = {}
+    for i = 1, math.floor(rate * seconds) do x[i] = gain * math.sin(2 * math.pi * freq * i / rate) end
+    return x
+  end
+  local bands = { { 80, 200 }, { 200, 600 }, { 600, 4000 }, { 4000, 10000 } }
+  local x = tone(1000, 0.5, 1)
+  local feed, levels = a11y.band_meter(bands, rate, 1600)
+  feed(x, 7000) -- uneven blocks must not matter
+  local rest = {}
+  for i = 7001, #x do rest[#rest + 1] = x[i] end
+  feed(rest, #rest)
+  check('one number per hop', #levels[3] == 20, tostring(#levels[3]))
+  check('a tone reads right in its own band', math.abs(20 * math.log(levels[3][15] / (0.5 / math.sqrt(2)), 10)) < 0.5)
+  check('and low in the others', levels[1][15] < 0.001 and levels[4][15] < 0.003)
+  check('quantile picks the middle', a11y.quantile({ 5, 1, 3 }, 0.5) == 3 and a11y.quantile({}, 0.5) == nil)
+
+  local function voice(level, thick, bright)
+    local l = { {}, {}, {}, {} }
+    for i = 1, 40 do
+      local on = i % 8 ~= 0 and level or 0
+      l[1][i], l[2][i], l[3][i], l[4][i] = on * 0.1, on * 0.5 * thick, on * 0.5, on * 0.1 * bright
+    end
+    return a11y.voice_tone(l, 1, 40)
+  end
+  local good, dull = voice(1, 1, 1), voice(0.5, 1.5, 0.7)
+  local move = a11y.tone_moves(dull, good, 1, 12)
+  check('a thick section gets its low mids cut', math.abs(move.thick + 3.52) < 0.05, tostring(move.thick))
+  check('a dark one gets its highs back', math.abs(move.bright - 3.1) < 0.05, tostring(move.bright))
+  check('and comes up to level after the EQ', math.abs(move.level - 6.02) < 0.1, tostring(move.level))
+  check('moves stay in range', math.abs(a11y.tone_moves(dull, good, 1, 2).thick + 2) < 0.001)
+  check('silence has no tone', a11y.voice_tone({ { 0 }, { 0 }, { 0 }, { 0 } }, 1, 1) == nil)
+
+  local lows, before, after = {}, {}, {}
+  for i = 1, 1000 do
+    local p = i % 50
+    lows[i] = (i > 40 and p < 12) and 0.5 or 0.01
+    before[i] = 0.2
+    after[i] = (i > 40 and p < 12) and 0.2 * a11y.db_to_gain(1) or 0.2 * a11y.db_to_gain(4)
+  end
+  local hits = a11y.low_hits(lows, 100)
+  check('every kick is found', #hits == 20, tostring(#hits))
+  local dips = a11y.dips(before, after, hits, 100)
+  check('a 3 dB duck reads as 3 dB', #dips >= 19 and math.abs(dips[5].dip + 3) < 0.05, dips[5] and tostring(dips[5].dip))
+  check('no duck reads as none', math.abs(a11y.dips(before, before, hits, 100)[5].dip) < 0.001)
+
+  local function flat(...)
+    local out = {}
+    for b, v in ipairs({ ... }) do out[b] = {} for i = 1, 100 do out[b][i] = v end end
+    return out
+  end
+  local both, _, _, crowd = a11y.crowding(flat(0.01, 0.5, 0.01), flat(0.01, 0.4, 0.01), 5)
+  check('two tracks in one band crowd it', both == 100 and crowd[2].together == 100 and crowd[1].together == 0)
+  both, _, _, crowd = a11y.crowding(flat(0.5, 0.01, 0.01), flat(0.01, 0.01, 0.5), 5)
+  check('two tracks in their own bands do not', crowd[1].together + crowd[2].together + crowd[3].together == 0)
+
+  local path = os.tmpname()
+  local f = io.open(path, 'wb')
+  local values = { 0, 8388607, -8388608, 4194304 }
+  local data = ''
+  for i = 1, 250 do data = data .. string.pack('<i3', values[i % 4 + 1]) end
+  f:write('RIFF', string.pack('<I4', 36 + #data), 'WAVE', 'JUNK', string.pack('<I4', 4), 'abcd', 'fmt ',
+          string.pack('<I4I2I2I4I4I2I2', 16, 1, 1, rate, rate * 3, 3, 24), 'data', string.pack('<I4', #data), data)
+  f:close()
+  local got = {}
+  local n = a11y.read_wav(path, function(s, count) for i = 1, count do got[#got + 1] = s[i] end end)
+  check('a WAV reads back sample for sample', n == 250 and got[2] == -1 and got[3] == 0.5 and got[250] == -1, tostring(n))
+  os.remove(path)
+  check('a missing WAV is nil', a11y.read_wav(path, function() end) == nil)
+end
+
 --------------------------------------------------------------------------
 
 print(string.format('%d passed, %d failed  (%d template names)', pass, fail, #names))

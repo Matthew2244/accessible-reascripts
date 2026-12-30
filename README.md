@@ -11,7 +11,7 @@ Built and tested on macOS with VoiceOver, and used on Windows with NVDA.
 Nothing in it is macOS-specific: paths come from REAPER itself rather than
 being hardcoded, and the path handling is tested against both separators.
 
-There are 47 scripts. The quickest way in is ReaPack: in REAPER, go to
+There are 50 scripts. The quickest way in is ReaPack: in REAPER, go to
 Extensions, ReaPack, Import repositories, and paste
 `https://github.com/Matthew2244/accessible-reascripts/raw/main/index.xml`.
 More under [Installing](#installing).
@@ -366,6 +366,21 @@ it tells you the loudest and the quietest and asks what level to put them all
 at. With a time selection it measures only that part. Tracks that have volume
 automation are left alone, and it says which. One undo step.
 
+### Check if two tracks are fighting
+
+Select two tracks and find out whether they are in each other's way. It
+listens to both with their effects and faders on, and tells you how often
+they are about equally strong in the lows, low mids, mids, upper mids and
+highs at the same time, and where it is worst. It also checks whether two low
+instruments cancel each other, which makes a kick and a bass sound weak
+together.
+
+It plays each track to a temporary file first, so a long song takes a while.
+Use a time selection to check one part. Effects on a folder or the master are
+not included.
+
+This script only reads. It changes nothing.
+
 ### Render a practice mix for each part
 
 Rehearsal tracks for a choir or a band. Select the tracks that hold the parts,
@@ -557,6 +572,19 @@ It reads the file itself, so track effects and faders are not included.
 
 This script only reads. It changes nothing.
 
+### Check if a master dips on the kick
+
+A limiter can make a master louder and still hurt it, because the voice and
+the keys duck for a moment every time the kick hits. Bring in the mix from
+before mastering and the master, lined up at the same start, and select both.
+You hear how far the music dips, how often, where it is worst, and how much
+louder the master is.
+
+Any strong low hit counts as a kick. An MP3 that starts a little late is lined
+up for you.
+
+This script only reads. It changes nothing.
+
 ### Line up WING-LIVE recordings
 
 When a console records to its own card while REAPER records over USB, you
@@ -688,6 +716,19 @@ and the most it may move. 50 percent and 6 dB is gentle.
 It listens to the recording itself, before effects and before any earlier
 ride. To try other numbers, undo first, because running it twice adds the two
 rides together. One undo step.
+
+### Match a voice from section to section
+
+For a singer or a rapper whose verses don't sound alike. It finds each
+section, says which ones are quieter, thicker or darker than the rest, and
+asks which one sounds best to you. Then it brings the others to it, in level
+and in tone.
+
+Regions with singing in them are the sections. Without regions, a new section
+starts after a break, and you choose how long. Level goes on the trim volume
+envelope. Tone goes on one ReaEQ at the top of the chain, with a low mid band
+and a high shelf that change from section to section. Nothing moves more than
+6 dB at a time, and it says so if a section needed more. One undo step.
 
 ### Dip the music under a voice
 

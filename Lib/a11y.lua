@@ -23,7 +23,7 @@
 
 local a11y = {}
 
-a11y.VERSION = '1.4.0'
+a11y.VERSION = '1.5.0'
 
 --------------------------------------------------------------------------
 -- Speech
@@ -1411,6 +1411,261 @@ function a11y.span_of(tracks)
   end
   if finish <= start then return 0, 0, false end
   return start, finish, false
+end
+
+--------------------------------------------------------------------------
+-- Listening by frequency
+--------------------------------------------------------------------------
+-- Peaks say how loud something is, not where. These split the sound into
+-- bands. All but `listen` are pure, so they are tested in a terminal.
+
+--- The rate the scripts below listen at. High enough for 10 kHz.
+a11y.LISTEN_RATE = 32000
+
+local function section(kind, freq, rate, q)
+  local w = 2 * math.pi * freq / rate
+  local c, alpha = math.cos(w), math.sin(w) / (2 * q)
+  local a0 = 1 + alpha
+  local k = kind == 'low' and (1 - c) / 2 or (1 + c) / 2
+  return { k / a0, (kind == 'low' and 2 or -2) * k / a0, k / a0, -2 * c / a0, (1 - alpha) / a0, 0, 0 }
+end
+
+--- Something that measures the level of each band, one number per hop.
+-- @param bands  list of { from_hz, to_hz }
+-- @param hop    samples per number
+-- @return feed(samples, count), and the list it fills: levels[band][i]
+function a11y.band_meter(bands, rate, hop)
+  local filters, levels, sums, filled = {}, {}, {}, 0
+  for b, band in ipairs(bands) do
+    filters[b], levels[b], sums[b] = {}, {}, 0
+    for _, q in ipairs({ 0.541, 1.307 }) do
+      filters[b][#filters[b] + 1] = section('high', band[1], rate, q)
+      filters[b][#filters[b] + 1] = section('low', math.min(band[2], rate * 0.45), rate, q)
+    end
+  end
+  local function feed(samples, count)
+    local at = 1
+    while at <= count do
+      local last = math.min(count, at + hop - filled - 1)
+      for b = 1, #filters do
+        local f1, f2, f3, f4 = filters[b][1], filters[b][2], filters[b][3], filters[b][4]
+        local sum = sums[b]
+        for i = at, last do
+          local x = samples[i]
+          for k = 1, 4 do
+            local f = k == 1 and f1 or k == 2 and f2 or k == 3 and f3 or f4
+            local y = f[1] * x + f[6]
+            f[6] = f[2] * x - f[4] * y + f[7]
+            f[7] = f[3] * x - f[5] * y
+            x = y
+          end
+          sum = sum + x * x
+        end
+        sums[b] = sum
+      end
+      filled = filled + last - at + 1
+      if filled == hop then
+        for b = 1, #filters do
+          levels[b][#levels[b] + 1] = math.sqrt(sums[b] / hop)
+          sums[b] = 0
+        end
+        filled = 0
+      end
+      at = last + 1
+    end
+  end
+  return feed, levels
+end
+
+--- Band levels from a track or take audio accessor, before effects.
+-- @param per_second  numbers wanted per second
+function a11y.listen(accessor, start, finish, bands, per_second)
+  local rate = a11y.LISTEN_RATE
+  local feed, levels = a11y.band_meter(bands, rate, math.floor(rate / per_second))
+  local block = 8192
+  local buffer, samples = reaper.new_array(block), {}
+  local total, done = math.floor((finish - start) * rate), 0
+  while done < total do
+    local count = math.min(block, total - done)
+    buffer.clear()
+    reaper.GetAudioAccessorSamples(accessor, rate, 1, start + done / rate, count, buffer)
+    for i = 1, count do samples[i] = buffer[i] end
+    feed(samples, count)
+    done = done + count
+  end
+  return levels
+end
+
+--- Every sample of a mono 24 bit WAV file, in blocks handed to `feed`.
+-- @return how many samples there were, or nil if it is not that kind of file
+function a11y.read_wav(path, feed)
+  local file = io.open(path, 'rb')
+  if not file then return nil end
+  local head = file:read(12)
+  if not head or #head < 12 or head:sub(9, 12) ~= 'WAVE' then file:close() return nil end
+  local kind_ok, total = false, 0
+  while true do
+    local chunk = file:read(8)
+    if not chunk or #chunk < 8 then break end
+    local id, size = chunk:sub(1, 4), string.unpack('<I4', chunk, 5)
+    if id == 'fmt ' then
+      local body = file:read(size)
+      local _, channels, _, _, _, bits = string.unpack('<I2I2I4I4I2I2', body)
+      kind_ok = channels == 1 and bits == 24
+    elseif id == 'data' then
+      if not kind_ok then break end
+      local left, format, samples = size, '<' .. ('i3'):rep(100), {}
+      while left >= 3 do
+        local bytes = file:read(math.min(left, 30000))
+        if not bytes or #bytes < 3 then break end
+        left = left - #bytes
+        local count = #bytes // 3
+        local i, pos = 0, 1
+        while i + 100 <= count do
+          local got = { string.unpack(format, bytes, pos) }
+          for k = 1, 100 do samples[i + k] = got[k] / 8388608 end
+          pos, i = got[101], i + 100
+        end
+        while i < count do
+          i = i + 1
+          samples[i] = string.unpack('<i3', bytes, (i - 1) * 3 + 1) / 8388608
+        end
+        feed(samples, count)
+        total = total + count
+      end
+      break
+    else
+      file:seek('cur', size + size % 2)
+    end
+  end
+  file:close()
+  return kind_ok and total or nil
+end
+
+--- The value `part` of the way up a list, 0 to 1. 0.5 is the middle one.
+function a11y.quantile(list, part)
+  if #list == 0 then return nil end
+  local sorted = {}
+  for i = 1, #list do sorted[i] = list[i] end
+  table.sort(sorted)
+  return sorted[math.max(1, math.min(#sorted, math.floor(part * (#sorted - 1) + 1.5)))]
+end
+
+--- How a stretch of a voice sounds, from its band levels: overall level,
+--- and how thick (low mids) and bright (highs) it is against the middle.
+-- `levels` holds four bands: lows, low mids, middle, highs.
+function a11y.voice_tone(levels, first, last)
+  local total = {}
+  for i = first, last do
+    local sum = 0
+    for b = 1, 4 do sum = sum + (levels[b][i] or 0) ^ 2 end
+    total[#total + 1] = sum
+  end
+  local gate = (a11y.quantile(total, 0.95) or 0) * 0.01 -- 20 dB under the loud parts
+  if gate <= 0 then return nil end
+  local power, count = { 0, 0, 0, 0 }, 0
+  for i = first, last do
+    if total[i - first + 1] >= gate then
+      count = count + 1
+      for b = 1, 4 do power[b] = power[b] + levels[b][i] ^ 2 end
+    end
+  end
+  local all = 0
+  for b = 1, 4 do
+    power[b] = math.max(1e-12, power[b] / count)
+    all = all + power[b]
+  end
+  local function db(x) return 10 * math.log(x, 10) end
+  return { power = power, level = db(all), thick = db(power[2] / power[3]), bright = db(power[4] / power[3]) }
+end
+
+--- What to do to `tone` so it sounds like `target`: thick and bright in dB
+--- of EQ, and level in dB of gain once that EQ is in.
+function a11y.tone_moves(tone, target, amount, most)
+  local function part(db) return math.max(-most, math.min(most, db * amount)) end
+  local thick, bright = part(target.thick - tone.thick), part(target.bright - tone.bright)
+  local after = tone.power[1] + tone.power[2] * 10 ^ (thick / 10) + tone.power[3] +
+                tone.power[4] * 10 ^ (bright / 10)
+  local change = 10 * math.log(after, 10) - tone.level
+  return { thick = thick, bright = bright,
+           level = math.max(-most, math.min(most, (target.level - tone.level) * amount - change)) }
+end
+
+--- Where a low hit starts, from low band levels.
+function a11y.low_hits(levels, per_second)
+  local loud = a11y.quantile(levels, 0.97)
+  if not loud or loud <= 0 then return {} end
+  local back, apart = math.max(1, math.floor(per_second * 0.06)), per_second * 0.2
+  local hits = {}
+  for i = back + 1, #levels do
+    if levels[i] > loud * 0.35 and levels[i] > levels[i - back] * 2.2
+        and (#hits == 0 or i - hits[#hits] >= apart) then
+      hits[#hits + 1] = i
+    end
+  end
+  return hits
+end
+
+--- How much `after` dips against `before` each time a low hit lands.
+-- Both are levels of the music above the kick, already lined up.
+-- @return list of { at = index, dip = dB, negative when it dips }
+function a11y.dips(before, after, hits, per_second)
+  local function change(i)
+    local a, b = before[i], after[i]
+    if a and b and a > 0.001 and b > 0.0001 then return 20 * math.log(b / a, 10) end
+  end
+  local function middle(from, to)
+    local list = {}
+    for i = from, to do list[#list + 1] = change(i) end
+    return a11y.quantile(list, 0.5), #list
+  end
+  local out, f = {}, per_second / 100
+  for _, hit in ipairs(hits) do
+    local during, n1 = middle(math.floor(hit + 1 * f), math.floor(hit + 7 * f))
+    local rest, n2 = middle(math.floor(hit - 14 * f), math.floor(hit - 4 * f))
+    if during and rest and n1 >= 3 and n2 >= 4 then out[#out + 1] = { at = hit, dip = during - rest } end
+  end
+  return out
+end
+
+--- How often two sounds crowd each other, band by band.
+-- a and b are levels[band][i]. A moment counts when both are playing, both
+-- have a real part of their sound in that band, and they are within
+-- `close` dB of each other there.
+-- @return moments both play, moments a plays, moments b plays, and per band
+--   { together = count, at = { indexes } }
+function a11y.crowding(a, b, close)
+  local bands, n = #a, math.min(#a[1], #b[1])
+  local function totals(levels)
+    local list = {}
+    for i = 1, n do
+      local sum = 0
+      for k = 1, bands do sum = sum + levels[k][i] ^ 2 end
+      list[i] = sum
+    end
+    return list, math.max(1e-10, (a11y.quantile(list, 0.95) or 0) * 0.003)
+  end
+  local ta, ga = totals(a)
+  local tb, gb = totals(b)
+  local both, plays_a, plays_b, out = 0, 0, 0, {}
+  for k = 1, bands do out[k] = { together = 0, at = {} } end
+  local ratio = 10 ^ (close / 10)
+  for i = 1, n do
+    local on_a, on_b = ta[i] >= ga, tb[i] >= gb
+    if on_a then plays_a = plays_a + 1 end
+    if on_b then plays_b = plays_b + 1 end
+    if on_a and on_b then
+      both = both + 1
+      for k = 1, bands do
+        local pa, pb = a[k][i] ^ 2, b[k][i] ^ 2
+        if pa > ta[i] * 0.06 and pb > tb[i] * 0.06 and pa < pb * ratio and pb < pa * ratio then
+          out[k].together = out[k].together + 1
+          out[k].at[#out[k].at + 1] = i
+        end
+      end
+    end
+  end
+  return both, plays_a, plays_b, out
 end
 
 return a11y
